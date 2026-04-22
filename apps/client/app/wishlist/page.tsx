@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { clearAccessToken } from "@/lib/api/token-store";
+import { clearAccessToken, getAccessToken } from "@/lib/api/token-store";
 
 import {
   DESIGN_HEIGHT,
@@ -22,6 +22,7 @@ import {
   StickerSlots,
   type GiftLayoutCount,
 } from "@/components/wishlist/WishlistSlots";
+import { getMyBoard } from "@/features/wishlist/api";
 import { fetchBackgroundAssets, type BackgroundAssetDto } from "@/lib/api/assets";
 import { getAssetImageUrl } from "@/lib/asset-url";
 
@@ -46,28 +47,28 @@ function DefaultOptionButton({
 }
 
 const decorStickerOptions = [
-    { id: "sticker1", label: "Sticker 1", src: "/sticker/sticker1.png" },
-    { id: "sticker2", label: "Sticker 2", src: "/sticker/sticker2.png" },
-    { id: "sticker3", label: "Sticker 3", src: "/sticker/sticker3.png" },
-    { id: "sticker4", label: "Sticker 4", src: "/sticker/sticker4.png" },
-    { id: "sticker5", label: "Sticker 5", src: "/sticker/sticker5.png" },
-    { id: "sticker6", label: "Sticker 6", src: "/sticker/sticker6.png" },
-  ] as const;
+  { id: "sticker1", label: "Sticker 1", src: "/sticker/sticker1.png" },
+  { id: "sticker2", label: "Sticker 2", src: "/sticker/sticker2.png" },
+  { id: "sticker3", label: "Sticker 3", src: "/sticker/sticker3.png" },
+  { id: "sticker4", label: "Sticker 4", src: "/sticker/sticker4.png" },
+  { id: "sticker5", label: "Sticker 5", src: "/sticker/sticker5.png" },
+  { id: "sticker6", label: "Sticker 6", src: "/sticker/sticker6.png" },
+] as const;
 
 const decorTabMeta: Record<DecorTab, { label: string; title: string; description: string }> = {
   background: {
-    label: "\uBC30\uACBD",
-    title: "\uBC30\uACBD",
+    label: "배경",
+    title: "배경",
     description: "Adjust the full board mood and colors.",
   },
   sticker: {
-    label: "\uC2A4\uD2F0\uCEE4",
-    title: "\uC2A4\uD2F0\uCEE4",
+    label: "스티커",
+    title: "스티커",
     description: "Change the decorative sticker style.",
   },
   wishlist: {
-    label: "\uC704\uC2DC",
-    title: "\uC704\uC2DC\uB9AC\uC2A4\uD2B8",
+    label: "위시",
+    title: "위시리스트",
     description: "Add wishes and change the visible item count.",
   },
 };
@@ -82,10 +83,21 @@ export default function WishlistPage() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [sidebarPortalReady, setSidebarPortalReady] = useState(false);
   const [activeDecorTab, setActiveDecorTab] = useState<DecorTab>("background");
+  const [boardSlug, setBoardSlug] = useState<string | null>(null);
   const [backgroundAssets, setBackgroundAssets] = useState<BackgroundAssetDto[]>([]);
   const [backgroundsLoading, setBackgroundsLoading] = useState(false);
   const [backgroundsError, setBackgroundsError] = useState<string | null>(null);
   const backgroundHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!getAccessToken()) {
+      router.replace("/login");
+      return;
+    }
+    getMyBoard()
+      .then((data) => setBoardSlug(data.data.boardSlug))
+      .catch(() => {});
+  }, [router]);
 
   useEffect(() => {
     if (!isBottomSheetOpen || activeDecorTab !== "background") {
@@ -337,7 +349,7 @@ export default function WishlistPage() {
               className="rounded-full bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700"
               aria-label="Close edit bottom sheet"
             >
-              {"\uB2EB\uAE30"}
+              닫기
             </button>
           </div>
 
@@ -409,7 +421,7 @@ export default function WishlistPage() {
           ) : null}
 
           {activeDecorTab === "wishlist" ? (
-            <div className="mt-5 space-y-4 overflow-y-auto pr-1 pb-2">
+            <div className="mt-5 space-y-4 overflow-y-auto pb-2 pr-1">
               {Array.from({ length: bigCircleCount }, (_, index) => (
                 <div key={`wish-input-${index + 1}`} className="space-y-2">
                   <div className="flex items-center gap-2">
@@ -447,7 +459,7 @@ export default function WishlistPage() {
                       }`}
                       aria-label={`Delete wish ${index + 1}`}
                     >
-                      {"\uC0AD\uC81C"}
+                      삭제
                     </button>
                   </div>
 
@@ -503,20 +515,37 @@ export default function WishlistPage() {
           </button>
         </div>
 
-        <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
-          http://localhost:3000/wishlist
+        <div className="mt-5 break-all rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+          {boardSlug
+            ? `${typeof window !== "undefined" ? window.location.origin : ""}/wishlist/${boardSlug}`
+            : "링크를 불러오는 중..."}
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <button
             type="button"
-            className="rounded-2xl bg-[#7B61FF] px-4 py-3 text-sm font-semibold text-white"
+            disabled={!boardSlug}
+            onClick={() => {
+              if (!boardSlug) return;
+              void navigator.clipboard.writeText(
+                `${window.location.origin}/wishlist/${boardSlug}`,
+              );
+            }}
+            className="rounded-2xl bg-[#7B61FF] px-4 py-3 text-sm font-semibold text-white disabled:opacity-40"
           >
             링크 복사
           </button>
           <button
             type="button"
-            className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700"
+            disabled={!boardSlug}
+            onClick={() => {
+              if (!boardSlug || !navigator.share) return;
+              void navigator.share({
+                title: "내 위시리스트",
+                url: `${window.location.origin}/wishlist/${boardSlug}`,
+              });
+            }}
+            className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 disabled:opacity-40"
           >
             공유하기
           </button>
