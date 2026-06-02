@@ -17,7 +17,6 @@ import type {
   NicknameCheckStatus,
 } from "@/features/user/types";
 import type { SchoolOption } from "@/features/signup/types";
-import { useSchoolDropdownKeyboardNavigation } from "@/hooks/useSchoolDropdownKeyboardNavigation";
 
 type MyPageFormProps = {
   values: MyPageFormValues;
@@ -65,6 +64,7 @@ type MyPageFormProps = {
   onSubmitPasswordChange: () => Promise<void>;
 
   canWithdrawAccount: boolean;
+  withdrawRequiresPassword: boolean;
   isWithdrawModalOpen: boolean;
   withdrawStep: 1 | 2;
   withdrawPassword: string;
@@ -114,6 +114,7 @@ export function MyPageForm({
   onChangePasswordField,
   onSubmitPasswordChange,
   canWithdrawAccount,
+  withdrawRequiresPassword,
   isWithdrawModalOpen,
   withdrawStep,
   withdrawPassword,
@@ -135,22 +136,6 @@ export function MyPageForm({
     () => getGradeDetailOptions(values.gradeBand),
     [values.gradeBand],
   );
-
-  const {
-    highlightedIndex: schoolHighlightedIndex,
-    listRef: schoolListRef,
-    onSchoolInputKeyDown,
-  } = useSchoolDropdownKeyboardNavigation({
-    isOpen: isSchoolDropdownOpen,
-    isSearching: isSchoolSearching,
-    schoolKeyword,
-    itemCount: schoolResults.length,
-    onSelectIndex: (index) => {
-      const school = schoolResults[index];
-      if (school) onSelectSchool(school);
-    },
-    onClose: () => onSetSchoolDropdownOpen(false),
-  });
 
   if (isLoading && !isLoaded) {
     return (
@@ -277,38 +262,25 @@ export function MyPageForm({
                   onSetSchoolDropdownOpen(true);
                 }
               }}
-              onKeyDown={onSchoolInputKeyDown}
               onChange={(event) => onChange("schoolName", event.target.value)}
             />
 
             {isSchoolDropdownOpen ? (
-              <div
-                ref={schoolListRef}
-                role="listbox"
-                aria-label="학교 검색 결과"
-                className="scrollbar-hidden absolute z-30 mt-1 max-h-44 w-full overflow-y-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg"
-              >
+              <div className="scrollbar-hidden absolute z-30 mt-1 max-h-44 w-full overflow-y-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg">
                 {isSchoolSearching ? (
                   <div className="px-2.5 py-2 text-xs text-[var(--color-text-secondary)]">
                     검색 중…
                   </div>
                 ) : schoolResults.length > 0 ? (
-                  schoolResults.map((school, index) => (
+                  schoolResults.map((school) => (
                     <button
                       key={`${school.schoolCode}-${school.officeCode}`}
                       type="button"
-                      role="option"
-                      aria-selected={schoolHighlightedIndex === index}
-                      data-school-option-index={index}
                       onMouseDown={(event) => {
                         event.preventDefault();
                         onSelectSchool(school);
                       }}
-                      className={`flex w-full flex-col items-start gap-0.5 border-b border-[var(--color-border)] px-2.5 py-2 text-left last:border-b-0 hover:bg-[var(--color-bg-subtle)] ${
-                        schoolHighlightedIndex === index
-                          ? "bg-violet-50 ring-1 ring-inset ring-[#7B61FF]/25"
-                          : ""
-                      }`}
+                      className="flex w-full flex-col items-start gap-0.5 border-b border-[var(--color-border)] px-2.5 py-2 text-left last:border-b-0 hover:bg-[var(--color-bg-subtle)]"
                     >
                       <span className="text-[13px] font-semibold text-[var(--color-text-primary)]">
                         {school.schoolName}
@@ -400,6 +372,16 @@ export function MyPageForm({
             비밀번호 변경
           </button>
 
+          {canWithdrawAccount ? (
+            <button
+              type="button"
+              onClick={onOpenWithdrawModal}
+              className="h-9 rounded-lg border border-rose-200 bg-rose-50/80 px-3 text-[13px] font-semibold text-rose-800 transition hover:bg-rose-100"
+            >
+              회원 탈퇴
+            </button>
+          ) : null}
+
           <div className="flex gap-1.5">
             <button
               type="button"
@@ -419,16 +401,6 @@ export function MyPageForm({
               {isSaving ? "저장 중…" : "저장"}
             </button>
           </div>
-
-          {canWithdrawAccount ? (
-            <button
-              type="button"
-              onClick={onOpenWithdrawModal}
-              className="mt-1 h-9 w-full rounded-lg border border-rose-200/80 bg-rose-50/80 px-3 text-[13px] font-semibold text-rose-800 transition hover:bg-rose-100/90"
-            >
-              회원 탈퇴
-            </button>
-          ) : null}
         </div>
       </div>
 
@@ -550,7 +522,7 @@ export function MyPageForm({
       ) : null}
 
       {isWithdrawModalOpen ? (
-        <div className="fixed inset-0 z-[210] flex items-end justify-center bg-black/40 px-3 pb-[env(safe-area-inset-bottom,0px)] pt-10 sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/40 px-3 pb-[env(safe-area-inset-bottom,0px)] pt-10 sm:items-center sm:p-4">
           <div
             className="w-full max-w-[372px] rounded-t-[18px] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[0_8px_40px_rgba(0,0,0,0.12)] sm:rounded-[18px]"
             role="dialog"
@@ -562,7 +534,7 @@ export function MyPageForm({
                 id="mypage-withdraw-title"
                 className="text-lg font-extrabold leading-snug text-[var(--color-text-primary)]"
               >
-                {withdrawStep === 1 ? "회원 탈퇴" : "본인 확인"}
+                회원 탈퇴
               </h3>
 
               <button
@@ -577,95 +549,79 @@ export function MyPageForm({
             </div>
 
             {withdrawStep === 1 ? (
-              <div className="mt-3 space-y-3 text-left text-[13px] leading-relaxed text-[var(--color-text-secondary)]">
-                <div className="space-y-1.5">
-                  <p>
-                    탈퇴 시 계정과 관련된 정보가 삭제되거나
-                    <br />
-                    복구할 수 없을 수 있습니다.
-                  </p>
-                  <p>
-                    정말 탈퇴하시려면 다음 단계에서
-                    <br />
-                    현재 비밀번호를 입력해 주세요.
-                  </p>
+              <>
+                <p className="mt-3 text-[13px] leading-relaxed text-[var(--color-text-secondary)]">
+                  탈퇴 시 아이 계정과 연결된 정보는 복구할 수 없습니다. 정말
+                  진행할까요?
+                </p>
+                <div className="mt-4 flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onCloseWithdrawModal}
+                    disabled={isWithdrawSubmitting}
+                    className="h-9 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[13px] font-semibold text-[var(--color-text-primary)] transition hover:bg-[var(--color-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onWithdrawConfirmNext}
+                    disabled={isWithdrawSubmitting}
+                    className="h-9 flex-[1.2] rounded-lg bg-rose-600 text-[13px] font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    다음
+                  </button>
                 </div>
-
-                <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/60 px-3 py-2.5">
-                  <p className="mb-2 text-[12px] font-semibold tracking-tight text-[var(--color-text-primary)]">
-                    유의 사항
+              </>
+            ) : (
+              <>
+                {withdrawRequiresPassword ? (
+                  <div className="mt-3">
+                    <TextField
+                      id="mypage-withdraw-password"
+                      type="password"
+                      label="비밀번호 확인"
+                      placeholder="현재 비밀번호 입력"
+                      value={withdrawPassword}
+                      disabled={isWithdrawSubmitting}
+                      className="!h-10 text-[13px]"
+                      scrollIntoViewOnFocus
+                      onChange={(event) =>
+                        onChangeWithdrawPassword(event.target.value)
+                      }
+                    />
+                  </div>
+                ) : (
+                  <p className="mt-3 text-[13px] leading-relaxed text-[var(--color-text-secondary)]">
+                    카카오로 가입한 계정은 비밀번호 없이 탈퇴가 진행됩니다.
                   </p>
-                  <ul className="list-outside list-disc space-y-1.5 pl-4 text-[13px] marker:text-[var(--color-text-secondary)]">
-                    <li className="pl-0.5">
-                      위시보드·댓글 등 이용 기록은 서비스 정책에 따라
-                      처리됩니다.
-                    </li>
-                    <li className="pl-0.5">
-                      탈퇴 후 동일 계정으로 즉시 재가입이 제한될 수 있습니다.
-                    </li>
-                  </ul>
+                )}
+
+                {withdrawMessage ? (
+                  <div className="mt-2 rounded-lg bg-rose-50 px-2.5 py-2 text-[13px] text-rose-700">
+                    {withdrawMessage}
+                  </div>
+                ) : null}
+
+                <div className="mt-4 flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onWithdrawConfirmBack}
+                    disabled={isWithdrawSubmitting}
+                    className="h-9 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[13px] font-semibold text-[var(--color-text-primary)] transition hover:bg-[var(--color-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    이전
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onSubmitWithdrawAccount()}
+                    disabled={isWithdrawSubmitting}
+                    className="h-9 flex-[1.2] rounded-lg bg-rose-600 text-[13px] font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isWithdrawSubmitting ? "처리 중…" : "탈퇴하기"}
+                  </button>
                 </div>
-              </div>
-            ) : (
-              <div className="mt-3">
-                <TextField
-                  id="mypage-withdraw-password"
-                  type="password"
-                  label="현재 비밀번호"
-                  placeholder="비밀번호 입력"
-                  value={withdrawPassword}
-                  disabled={isWithdrawSubmitting}
-                  className="!h-10 text-[13px]"
-                  scrollIntoViewOnFocus
-                  onChange={(event) =>
-                    onChangeWithdrawPassword(event.target.value)
-                  }
-                />
-              </div>
-            )}
-
-            {withdrawMessage ? (
-              <div className="mt-2 rounded-lg bg-rose-50 px-2.5 py-2 text-[13px] text-rose-700">
-                {withdrawMessage}
-              </div>
-            ) : null}
-
-            {withdrawStep === 1 ? (
-              <div className="mt-4 flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={onCloseWithdrawModal}
-                  className="h-9 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[13px] font-semibold text-[var(--color-text-primary)] transition hover:bg-[var(--color-bg-subtle)]"
-                >
-                  취소
-                </button>
-                <button
-                  type="button"
-                  onClick={onWithdrawConfirmNext}
-                  className="h-9 flex-[1.2] rounded-lg bg-rose-600 text-[13px] font-semibold text-white shadow-sm transition hover:bg-rose-700"
-                >
-                  다음
-                </button>
-              </div>
-            ) : (
-              <div className="mt-4 flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={onWithdrawConfirmBack}
-                  disabled={isWithdrawSubmitting}
-                  className="h-9 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[13px] font-semibold text-[var(--color-text-primary)] transition hover:bg-[var(--color-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  이전
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void onSubmitWithdrawAccount()}
-                  disabled={isWithdrawSubmitting}
-                  className="h-9 flex-[1.2] rounded-lg bg-rose-600 text-[13px] font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isWithdrawSubmitting ? "처리 중…" : "탈퇴하기"}
-                </button>
-              </div>
+              </>
             )}
           </div>
         </div>

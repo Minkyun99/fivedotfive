@@ -29,7 +29,7 @@ public class WishComment {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "wish_list_id", nullable = false)
+    @JoinColumn(name = "wish_list_id")                      // nullable: 위시보드 삭제 시 SET NULL (댓글 보존)
     private WishBoard wishBoard;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -51,6 +51,9 @@ public class WishComment {
 
     @Column(name = "slot_index")
     private Integer slotIndex; // 보드 댓글 슬롯 위치 (0~5), null 허용 (기존 데이터 호환)
+
+    @Column(name = "guest_password", length = 255)
+    private String guestPassword; // 비로그인 댓글 수정/삭제용 비밀번호 (null = 로그인 댓글)
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

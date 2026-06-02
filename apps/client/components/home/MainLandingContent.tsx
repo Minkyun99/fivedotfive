@@ -5,135 +5,72 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 
-import "@/components/home/main-landing-hero.css";
-import "@/components/home/main-landing-service-steps.css";
-import "@/components/home/main-landing-wordmark-float.css";
-import {
-  easeTowardCap,
-  nextFrame,
-  runDecorateFillRamp,
-  WISH_CTA_DECORATE_RAMP,
-  WISH_CTA_FILL,
-  WISH_CTA_PROGRESS_TICK_MS,
-} from "@/components/home/landing-wish-cta-helpers";
+import { CreateBoardOrRollingPaperModal } from "@/components/common/CreateBoardOrRollingPaperModal";
+import { MainLandingSpotlightRotator } from "@/components/home/MainLandingSpotlightRotator";
 import { IntroDesignSparkles } from "@/components/main-intro/IntroDesignSparkles";
-import { loginUrlForPath } from "@/features/login/post-login-destination";
-import { createMyBoard } from "@/features/wishlist/api";
-import { SESSION_OPEN_DECORATE_AFTER_CREATE_KEY } from "@/features/wishlist/wishlist-session-cache";
+import { resolveLoggedInHomeHref } from "@/features/wishlist/resolve-logged-in-home";
 import { trackSignupButtonClick } from "@/lib/analytics/conversion";
 import { touchTrafficAttribution, trackWishlistCtaClick } from "@/lib/analytics/wishlistCta";
+import { adminPublicWishlistHref } from "@/lib/admin-landing";
+import { isAppleTouchDevice } from "@/lib/device/is-apple-touch";
 
 const landingPrimaryBtn =
-  "relative inline-flex min-h-[3.25rem] w-full cursor-pointer items-center justify-center overflow-hidden rounded-[18px] bg-[var(--color-primary-main)] px-7 text-[16px] font-extrabold leading-none text-white transition-[transform,background-color,opacity] duration-200 hover:bg-[var(--color-primary-pressed)] active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary-main)] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-[0.72] disabled:hover:bg-[var(--color-primary-main)]";
-
-const landingPrimaryBtnLoadingExtra =
-  "cursor-wait opacity-[0.92] hover:bg-[var(--color-primary-main)] active:scale-100";
+  "inline-flex min-h-[3.25rem] w-full cursor-pointer items-center justify-center rounded-[18px] bg-[var(--color-primary-main)] px-7 text-[16px] font-extrabold leading-none text-white transition-[transform,background-color] duration-200 hover:bg-[var(--color-primary-pressed)] active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary-main)] disabled:pointer-events-none disabled:opacity-60";
 
 const landingMutedLink =
   "text-body-sm font-medium text-[#6e6e6e] underline-offset-4 transition-opacity hover:underline";
 
-const BOARD_EXISTS_MSG = "이미 위시보드가 존재합니다";
-
 type MainLandingContentProps = {
   loggedIn: boolean;
-  loggedInCtaReady: boolean;
-  adminPublicBoardSlug: string;
-  hasWishBoard: boolean;
 };
 
-export function MainLandingContent({
-  loggedIn,
-  loggedInCtaReady,
-  adminPublicBoardSlug,
-  hasWishBoard,
-}: MainLandingContentProps) {
+/**
+ * 비로그인·로그인 동일 랜딩(워드마크~3단계~CTA).
+ * 로그인 시 「내 위시리스트 보러가기」에서 boards 목록 확인 후 이동하거나, 없으면 생성 모달을 띄웁니다.
+ */
+export function MainLandingContent({ loggedIn }: MainLandingContentProps) {
   const router = useRouter();
-  /** iOS WebKit: 히어로 로고에 filter drop-shadow 시 사각 clipping → 레이어 그림자 사용 */
-  const [iosStyleHeroShadow, setIosStyleHeroShadow] = useState(false);
-  const [wishlistPrimaryLoading, setWishlistPrimaryLoading] = useState(false);
-  const [wishlistPrimaryFill, setWishlistPrimaryFill] = useState(0);
-  const [wishlistPrimaryError, setWishlistPrimaryError] = useState<string | null>(null);
+  const [entryNavPending, setEntryNavPending] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  /** Apple 터치 WebKit: 스포트라이트 히어로 img의 filter+transform 합성 시 drop-shadow가 사각으로 잘리는 경우 → 라디얼 페인트 그림자 경로 */
+  const [appleTouchPaintShadow, setAppleTouchPaintShadow] = useState(false);
 
   useEffect(() => {
     touchTrafficAttribution();
   }, []);
 
   useLayoutEffect(() => {
-    const ua = navigator.userAgent;
-    const appleTouch =
-      /iPad|iPhone|iPod/.test(ua) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    setIosStyleHeroShadow(appleTouch);
+    setAppleTouchPaintShadow(isAppleTouchDevice());
   }, []);
 
-  const handleLoggedInWishlistPrimary = async () => {
-    if (wishlistPrimaryLoading) return;
-
+  const handleGoToMyBoards = async () => {
     trackWishlistCtaClick({
       cta_id: "landing_logged_wishlist_hub",
-      wishlist_entry: hasWishBoard ? "decorate" : "create",
+      wishlist_entry: "decorate",
     });
 
-    if (hasWishBoard) {
-      setWishlistPrimaryLoading(true);
-      await runDecorateFillRamp(setWishlistPrimaryFill, WISH_CTA_DECORATE_RAMP);
-      router.push("/wishlist");
-      return;
-    }
-
-    setWishlistPrimaryError(null);
-    setWishlistPrimaryLoading(true);
-    setWishlistPrimaryFill(WISH_CTA_FILL.start);
-
-    let progressId: number | null = null;
-
+    setEntryNavPending(true);
     try {
-      await nextFrame();
-      setWishlistPrimaryFill(WISH_CTA_FILL.afterFirstFrame);
-
-      progressId = window.setInterval(() => {
-        setWishlistPrimaryFill((p) => easeTowardCap(p, WISH_CTA_FILL.capWhileApi));
-      }, WISH_CTA_PROGRESS_TICK_MS);
-
-      try {
-        await createMyBoard();
-      } catch (e) {
-        if (!(e instanceof Error) || !e.message.includes(BOARD_EXISTS_MSG)) throw e;
+      const href = await resolveLoggedInHomeHref();
+      if (href) {
+        router.push(href);
+        return;
       }
-
-      if (progressId !== null) {
-        window.clearInterval(progressId);
-        progressId = null;
-      }
-
-      setWishlistPrimaryFill(WISH_CTA_FILL.beforeNavigate);
-      await nextFrame();
-      setWishlistPrimaryFill(WISH_CTA_FILL.full);
-      await nextFrame();
-
-      sessionStorage.setItem(SESSION_OPEN_DECORATE_AFTER_CREATE_KEY, "1");
-      router.push("/wishlist");
-    } catch (e) {
-      if (progressId !== null) window.clearInterval(progressId);
-      setWishlistPrimaryError(
-        e instanceof Error ? e.message : "위시보드를 만들지 못했습니다.",
-      );
-      setWishlistPrimaryLoading(false);
-      setWishlistPrimaryFill(0);
+      setCreateOpen(true);
+    } catch {
+      setCreateOpen(true);
+    } finally {
+      setEntryNavPending(false);
     }
-  };
-
-  const goBrowseLoggedIn = () => {
-    trackWishlistCtaClick({ cta_id: "landing_logged_public_browse" });
-    router.push(`/wishlist/${encodeURIComponent(adminPublicBoardSlug)}`);
   };
 
   return (
-    <main className="wishlist-page-root relative flex min-h-[100dvh] flex-col overflow-y-auto">
+    <main className="wishlist-page-root main-landing-page-main relative box-border flex min-h-[100dvh] w-full min-w-0 max-w-[100vw] flex-col overflow-x-hidden overflow-y-auto lg:h-full lg:min-h-0 lg:max-h-full">
       <IntroDesignSparkles />
 
-      <div className="relative z-[3] flex min-h-[100dvh] flex-1 flex-col items-center justify-center px-6 pt-[max(0.75rem,calc(0.5rem+env(safe-area-inset-top,0px)))] pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pt-[max(clamp(1rem,3vmin,2.25rem),env(safe-area-inset-top,0px))] sm:pb-[max(clamp(1rem,3vmin,2.25rem),env(safe-area-inset-bottom,0px))]">
-        <div className="main-landing-wordmark-float mb-4 flex w-full justify-center">
+      <div className="main-landing-inner relative z-[3] box-border flex w-full min-w-0 max-w-full min-h-[100dvh] flex-1 flex-col items-center justify-center pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] pt-[calc(env(safe-area-inset-top,0px)+clamp(1.25rem,6vmin,2.25rem))] pb-[calc(env(safe-area-inset-bottom,0px)+clamp(1.125rem,4vmin,2rem))] sm:px-6 sm:pt-[calc(env(safe-area-inset-top,0px)+clamp(1.125rem,5vmin,2.25rem))] sm:pb-[calc(env(safe-area-inset-bottom,0px)+clamp(1rem,3vmin,2.25rem))] lg:min-h-0 lg:h-full lg:max-h-full lg:flex-1 lg:justify-center lg:py-3 lg:pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]">
+        <div className="main-landing-wordmark-float mb-3 flex w-full justify-center sm:mb-4 lg:mb-2">
           <Image
             src="/main/main3.png"
             alt=""
@@ -141,157 +78,50 @@ export function MainLandingContent({
             height={140}
             priority
             sizes="(max-width: 768px) 72vw, 300px"
-            className="h-auto w-[min(72vw,300px)] max-w-full object-contain drop-shadow-[0_10px_28px_rgba(123,97,255,0.2)]"
+            className="main-landing-wordmark-img h-auto w-[min(72vw,300px)] max-w-full object-contain lg:w-[min(36vw,300px)]"
           />
         </div>
 
-        <p className="mb-3 max-w-[min(22rem,92vw)] text-center text-[16px] font-light leading-relaxed tracking-tight text-[var(--color-text-secondary)] drop-shadow-[0_1px_0_rgba(255,255,255,0.9)]">
+        <p className="mb-2 max-w-[min(22rem,92vw)] text-center text-[16px] font-light leading-relaxed tracking-tight text-[#6e6e6e] drop-shadow-[0_1px_0_rgba(255,255,255,0.9)] sm:mb-3 lg:mb-2 lg:text-[15px]">
           취향과 설렘이 담긴 작은 이야기
         </p>
 
-        <div
-          className={`relative z-0 inline-block max-w-full ${iosStyleHeroShadow ? "main-landing-hero-stack--paint" : ""}`}
-          style={
-            iosStyleHeroShadow
-              ? undefined
-              : {
-                  filter:
-                    "drop-shadow(0 20px 36px rgba(255, 255, 255, 0.55)) drop-shadow(0 8px 22px rgba(255, 255, 255, 0.85))",
-                }
-          }
-        >
-          {iosStyleHeroShadow ? (
-            <>
-              <span
-                className="main-landing-hero-shadow-layer main-landing-hero-shadow-layer--diffuse"
-                aria-hidden
-              />
-              <span
-                className="main-landing-hero-shadow-layer main-landing-hero-shadow-layer--mid"
-                aria-hidden
-              />
-              <span
-                className="main-landing-hero-shadow-layer main-landing-hero-shadow-layer--core"
-                aria-hidden
-              />
-            </>
-          ) : null}
-          <Image
-            src="/main/main2.png"
-            alt="오쩜오"
-            width={900}
-            height={900}
-            priority
-            sizes="(max-width: 768px) 92vw, 62vw"
-            className="main-landing-hero-img"
-          />
-        </div>
+        <MainLandingSpotlightRotator appleTouchPaintShadow={appleTouchPaintShadow} />
 
-        <section
-          className="relative z-10 mt-3 w-full max-w-sm shrink-0"
-          aria-label="이용 방법"
-        >
-          <ol className="grid grid-cols-3 gap-2 sm:gap-3">
-            <li className="flex min-w-0 flex-col items-center rounded-2xl bg-white/90 px-2 py-3.5 text-center shadow-[0_4px_16px_rgba(60,40,120,0.08)] ring-1 ring-[rgba(0,0,0,0.04)] sm:px-3 sm:py-4">
-              <span
-                className="main-landing-step-num--blue mb-2 text-[2rem] font-extrabold leading-none sm:text-[2.25rem]"
-                aria-hidden
-              >
-                1
-              </span>
-              <p className="text-[12px] font-normal leading-snug break-keep text-[var(--color-text-secondary)] sm:text-[14px] sm:leading-relaxed">
-                내가 원하는 것{" "}
-                <strong className="font-bold text-[var(--color-text-primary)]">위시리스트</strong>로
-                만들기
-              </p>
-            </li>
-            <li className="flex min-w-0 flex-col items-center rounded-2xl bg-white/90 px-2 py-3.5 text-center shadow-[0_4px_16px_rgba(60,40,120,0.08)] ring-1 ring-[rgba(0,0,0,0.04)] sm:px-3 sm:py-4">
-              <span
-                className="main-landing-step-num--coral mb-2 text-[2rem] font-extrabold leading-none sm:text-[2.25rem]"
-                aria-hidden
-              >
-                2
-              </span>
-              <p className="text-[12px] font-normal leading-snug break-keep text-[var(--color-text-secondary)] sm:text-[14px] sm:leading-relaxed">
-                친구·가족과{" "}
-                <strong className="font-bold text-[var(--color-text-primary)]">링크 공유</strong>하기
-              </p>
-            </li>
-            <li className="flex min-w-0 flex-col items-center rounded-2xl bg-white/90 px-2 py-3.5 text-center shadow-[0_4px_16px_rgba(60,40,120,0.08)] ring-1 ring-[rgba(0,0,0,0.04)] sm:px-3 sm:py-4">
-              <span
-                className="main-landing-step-num--green mb-2 text-[2rem] font-extrabold leading-none sm:text-[2.25rem]"
-                aria-hidden
-              >
-                3
-              </span>
-              <p className="text-[12px] font-normal leading-snug break-keep text-[var(--color-text-secondary)] sm:text-[14px] sm:leading-relaxed">
-                스티커·댓글 주고 받으며{" "}
-                <strong className="font-bold text-[var(--color-text-primary)]">소통하기</strong>
-              </p>
-            </li>
-          </ol>
-        </section>
-
-        <div className="relative z-10 mt-[clamp(1rem,4vmin,2rem)] flex w-full max-w-sm flex-col gap-3">
-          {loggedIn && !loggedInCtaReady ? (
-            <div
-              className="inline-flex min-h-[3.25rem] w-full items-center justify-center rounded-[18px] bg-slate-100 px-7 text-[15px] font-medium text-[#8b8b8b]"
-              aria-busy
-            >
-              불러오는 중…
-            </div>
-          ) : loggedIn ? (
+        <div className="main-landing-cta relative z-10 mt-[clamp(0.75rem,3vmin,1.5rem)] flex w-full max-w-sm flex-col gap-2 sm:gap-3 lg:mt-3 lg:gap-2">
+          {loggedIn ? (
             <>
-              {wishlistPrimaryError ? (
-                <p className="text-center text-xs text-rose-600">{wishlistPrimaryError}</p>
-              ) : null}
               <button
                 type="button"
-                className={`${landingPrimaryBtn} ${wishlistPrimaryLoading ? landingPrimaryBtnLoadingExtra : ""}`}
-                disabled={wishlistPrimaryLoading}
-                aria-busy={wishlistPrimaryLoading}
-                onClick={() => void handleLoggedInWishlistPrimary()}
+                className={landingPrimaryBtn}
+                disabled={entryNavPending}
+                onClick={() => void handleGoToMyBoards()}
               >
-                {wishlistPrimaryLoading ? (
-                  <span
-                    className="main-landing-wish-cta-fill"
-                    style={{ transform: `scaleX(${wishlistPrimaryFill})` }}
-                    aria-hidden
-                  />
-                ) : null}
-                <span className="relative z-[1] flex items-center justify-center">
-                  {wishlistPrimaryLoading
-                    ? hasWishBoard
-                      ? "이동 중…"
-                      : "보드 생성 중…"
-                    : hasWishBoard
-                      ? "내 위시리스트 꾸미러 가기"
-                      : "위시리스트 만들러 가기"}
-                </span>
+                {entryNavPending ? "불러오는 중…" : "내 위시리스트 보러가기"}
               </button>
               <button
                 type="button"
-                onClick={goBrowseLoggedIn}
-                disabled={wishlistPrimaryLoading}
-                className="text-center text-body-sm font-medium text-[#8b8b8b] underline-offset-4 transition-colors hover:text-[#6e6e6e] hover:underline disabled:pointer-events-none disabled:opacity-45"
+                onClick={() => router.push(adminPublicWishlistHref())}
+                className="text-center text-body-sm font-medium text-[#8b8b8b] underline-offset-4 transition-colors hover:text-[#6e6e6e] hover:underline"
               >
                 구경가기
               </button>
+              <CreateBoardOrRollingPaperModal
+                open={createOpen}
+                onClose={() => setCreateOpen(false)}
+              />
             </>
           ) : (
             <>
               <button
                 type="button"
                 className={landingPrimaryBtn}
-                onClick={() => {
-                  trackWishlistCtaClick({ cta_id: "landing_guest_public_browse" });
-                  router.push(`/wishlist/${encodeURIComponent(adminPublicBoardSlug)}`);
-                }}
+                onClick={() => router.push(adminPublicWishlistHref())}
               >
                 오쩜오 둘러보기
               </button>
               <div className="text-center">
-                <Link href={loginUrlForPath("/")} className={landingMutedLink}>
+                <Link href="/login" className={landingMutedLink}>
                   로그인
                 </Link>
                 <span className="mx-2 text-body-sm text-[#c4c4c4]" aria-hidden>

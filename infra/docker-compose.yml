@@ -18,11 +18,13 @@ services:
     container_name: oh-jjeom-oh-redis
     ports:
       - "6379:6379"
+    volumes:
+      - redis_data:/data
     networks:
       - oh-jjeom-oh-net
 
   backend:
-    image: ghcr.io/${GHCR_USER}/server-image:latest
+    image: ghcr.io/${GHCR_USER}/server-image:${SERVER_IMAGE_TAG:-latest}
     container_name: backend-server
     ports:
       - "8080:8080"
@@ -35,6 +37,7 @@ services:
       - ADMIN_PASSWORD=${ADMIN_PASSWORD}
       - ADMIN2_USERNAME=${ADMIN2_USERNAME} 
       - ADMIN2_PASSWORD=${ADMIN2_PASSWORD} 
+      - GMS_KEY=${GMS_KEY}
       - DB_URL=jdbc:postgresql://oh-jjeom-oh-postgres:5432/oh_jjeom_oh
       - DB_USERNAME=${DB_USERNAME}
       - DB_PASSWORD=${DB_PASSWORD}
@@ -47,12 +50,13 @@ services:
       - AWS_SECRET_KEY=${AWS_SECRET_KEY}
       - AWS_REGION=${AWS_REGION:-ap-northeast-2}
       - S3_BUCKET=${S3_BUCKET:-five-dot-five}
+      - JAVA_TOOL_OPTIONS=-Duser.timezone=Asia/Seoul
     networks:
       - oh-jjeom-oh-net
   
   # 신규 서버 1번
   backend-blue:
-    image: ghcr.io/${GHCR_USER}/server-image:latest
+    image: ghcr.io/${GHCR_USER}/server-image:${SERVER_IMAGE_TAG:-latest}
     container_name: backend-blue
     ports:
       - "8081:8080" # 외부에서 8081로 접속하면 컨테이너 안의 8080으로 연결.
@@ -65,6 +69,7 @@ services:
       - DB_URL=jdbc:postgresql://oh-jjeom-oh-postgres:5432/oh_jjeom_oh
       - DB_USERNAME=${DB_USERNAME}
       - DB_PASSWORD=${DB_PASSWORD}
+      - GMS_KEY=${GMS_KEY}
       - REDIS_HOST=oh-jjeom-oh-redis
       - REDIS_PORT=6379
       - JWT_SECRET=${JWT_SECRET}
@@ -74,13 +79,14 @@ services:
       - AWS_SECRET_KEY=${AWS_SECRET_KEY}
       - AWS_REGION=${AWS_REGION:-ap-northeast-2}
       - S3_BUCKET=${S3_BUCKET:-five-dot-five}
+      - JAVA_TOOL_OPTIONS=-Duser.timezone=Asia/Seoul
     networks:
       - oh-jjeom-oh-net
     restart: always
 
   # 신규 서버 2번
   backend-green:
-    image: ghcr.io/${GHCR_USER}/server-image:latest
+    image: ghcr.io/${GHCR_USER}/server-image:${SERVER_IMAGE_TAG:-latest}
     container_name: backend-green
     ports:
       - "8082:8080" # 외부에서 8082로 접속하면 컨테이너 안의 8080으로 연결
@@ -93,6 +99,7 @@ services:
       - DB_URL=jdbc:postgresql://oh-jjeom-oh-postgres:5432/oh_jjeom_oh
       - DB_USERNAME=${DB_USERNAME}
       - DB_PASSWORD=${DB_PASSWORD}
+      - GMS_KEY=${GMS_KEY}
       - REDIS_HOST=oh-jjeom-oh-redis
       - REDIS_PORT=6379
       - JWT_SECRET=${JWT_SECRET}
@@ -102,17 +109,22 @@ services:
       - AWS_SECRET_KEY=${AWS_SECRET_KEY}
       - AWS_REGION=${AWS_REGION:-ap-northeast-2}
       - S3_BUCKET=${S3_BUCKET:-five-dot-five}
+      - JAVA_TOOL_OPTIONS=-Duser.timezone=Asia/Seoul
     networks:
       - oh-jjeom-oh-net
     restart: always
 
   client:
-    image: ghcr.io/${GHCR_USER}/client-image:latest
+    image: ghcr.io/${GHCR_USER}/client-image:${CLIENT_IMAGE_TAG:-latest}
     container_name: nextjs-client
     ports:
       - "3000:3000"
     environment:
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+      - NEXT_PUBLIC_NGROK_URL=${NEXT_PUBLIC_NGROK_URL}
+      - NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
+      - NEXT_PUBLIC_IMAGE_REMOTE_HOSTS=${NEXT_PUBLIC_IMAGE_REMOTE_HOSTS}
+      - NEXT_PUBLIC_ASSET_BASE_URL=${NEXT_PUBLIC_ASSET_BASE_URL}
     networks:
       - oh-jjeom-oh-net
     restart: always
@@ -123,3 +135,4 @@ networks:
 
 volumes:
   postgres_data:
+  redis_data:

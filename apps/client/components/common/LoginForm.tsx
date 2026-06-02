@@ -41,29 +41,31 @@ export function LoginForm({
         void onSubmit();
       }}
     >
-      <TextField
-        id="username"
-        name="username"
-        autoComplete="username"
-        label="아이디"
-        value={values.username}
-        placeholder="아이디를 입력해주세요"
-        error={errors.username}
-        onChange={(event) => onChange("username", event.target.value)}
-      />
+      <div className="mt-4 flex flex-col gap-3">
+        <TextField
+          id="username"
+          name="username"
+          autoComplete="username"
+          label="아이디"
+          value={values.username}
+          placeholder="아이디를 입력해주세요"
+          error={errors.username}
+          onChange={(event) => onChange("username", event.target.value)}
+        />
 
-      <TextField
-        id="password"
-        name="password"
-        type="password"
-        autoComplete="current-password"
-        label="비밀번호"
-        value={values.password}
-        placeholder="비밀번호를 입력해주세요"
-        error={errors.password}
-        filledMinLength={8}
-        onChange={(event) => onChange("password", event.target.value)}
-      />
+        <TextField
+          id="password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          label="비밀번호"
+          value={values.password}
+          placeholder="비밀번호를 입력해주세요"
+          error={errors.password}
+          filledMinLength={8}
+          onChange={(event) => onChange("password", event.target.value)}
+        />
+      </div>
 
       {submitMessage ? (
         <div
@@ -84,15 +86,25 @@ export function LoginForm({
         </Button>
       </div>
 
-      <div className="mt-3 text-center">
-        <p className="text-body-sm text-[#8b8b8b]">계정이 없으신가요 ?</p>
-        <Link
-          href="/signup"
-          className={`text-body-sm text-[#6e6e6e] inline-block rounded-sm focus:ring-offset-0 ${UI_FOCUS_RING}`}
-          onClick={() => trackSignupButtonClick({ signup_entry: "login" })}
-        >
-          회원가입
-        </Link>
+      <div className="mt-3 flex flex-col items-center gap-2 text-center">
+        <p className="text-body-sm text-[#8b8b8b]">
+          계정이 없으신가요?{" "}
+          <Link
+            href="/signup"
+            className={`text-[#6e6e6e] underline-offset-2 hover:underline rounded-sm ${UI_FOCUS_RING}`}
+            onClick={() => trackSignupButtonClick({ signup_entry: "login" })}
+          >
+            회원가입
+          </Link>
+        </p>
+        <p className="text-body-sm text-[#8b8b8b]">
+          <Link
+            href="/forgot-password"
+            className={`text-[#6e6e6e] underline-offset-2 hover:underline rounded-sm ${UI_FOCUS_RING}`}
+          >
+            비밀번호를 잊으셨나요?
+          </Link>
+        </p>
       </div>
     </form>
   );

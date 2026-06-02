@@ -20,6 +20,9 @@ import type { NextConfig } from "next";
  *
  * 프론트 코드 점검: `fetch`·apiClient 경로는 항상 `/api/...` 로 시작하는지 확인
  * (`/boards/me` 절대 경로만 쓰면 브라우저는 동일 오리진에 두고 /api 가 빠질 수 있음)
+ *
+ * 단축 공유 URL (`app.frontend-url` + `/share/{code}`)은 브라우저가 Next(3000)로 열므로,
+ * Spring의 `GET /share/{shortCode}` 리다이렉트까지 도달하도록 `/share` 를 백엔드로 넘깁니다.
  */
 const backendOrigin =
   process.env.BACKEND_REWRITE_TARGET?.replace(/\/$/, "") ||
@@ -33,6 +36,15 @@ const backendOrigin =
 const assetCdnOrigin = process.env.ASSET_CDN_REWRITE_TARGET?.replace(/\/$/, "");
 
 const nextConfig: NextConfig = {
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "five-dot-five.s3.ap-northeast-2.amazonaws.com",
+        pathname: "/**",
+      },
+    ],
+  },
   allowedDevOrigins: [
     "192.168.31.153",
     "172.24.245.200",
@@ -71,6 +83,10 @@ const nextConfig: NextConfig = {
       {
         source: "/rankings/:path*",
         destination: `${backendOrigin}/api/rankings/:path*`,
+      },
+      {
+        source: "/share/:path*",
+        destination: `${backendOrigin}/share/:path*`,
       },
       {
         source: "/api/:path*",
